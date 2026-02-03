@@ -1,0 +1,96 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id            String         @id @default(cuid())
+  name          String
+  country       String
+  currency      String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  users         User[]
+  expenses      Expense[]
+  approvalRules ApprovalRule[]
+}
+
+model User {
+  id               String     @id @default(cuid())
+  email            String     @unique
+  password         String
+  name             String
+  role             String     // "ADMIN" | "MANAGER" | "EMPLOYEE"
+  managerId        String?
+  manager          User?      @relation("ManagerEmployees", fields: [managerId], references: [id], onDelete: SetNull)
+  team             User[]     @relation("ManagerEmployees")
+  companyId        String
+  company          Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  expenses         Expense[]  @relation("SubmittedExpenses")
+  approvals        Approval[]
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@index([companyId])
+  @@index([managerId])
+}
+
+model Expense {
+  id           String     @id @default(cuid())
+  companyId    String
+  company      Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  submitterId  String
+  submitter    User       @relation("SubmittedExpenses", fields: [submitterId], references: [id], onDelete: Cascade)
+  amount       Float
+  currency     String
+  amountInBase Float      // company default currency conversion stored
+  category     String
+  description  String?
+  date         DateTime
+  receiptUrl   String?
+  status       String     @default("PENDING") // "PENDING" | "APPROVED" | "REJECTED"
+  approvals    Approval[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([companyId])
+  @@index([submitterId])
+  @@index([status])
+}
+
+model Approval {
+  id         String    @id @default(cuid())
+  expenseId  String
+  expense    Expense   @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  approverId String
+  approver   User      @relation(fields: [approverId], references: [id], onDelete: Cascade)
+  step       Int
+  decision   String?   // "APPROVED" | "REJECTED"
+  comment    String?
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([expenseId])
+  @@index([approverId])
+}
+
+model ApprovalRule {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name      String
+  sequence  Json     // e.g. [{role:"MANAGER"},{role:"FINANCE"},{userId:"u_cfo"}]
+  condition Json     // e.g. {type:"PERCENTAGE",value:0.6} or {type:"SPECIFIC",userId:"u_cfo"}
+  hybrid    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
